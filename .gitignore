@@ -1,0 +1,7 @@
+/.serena/
+/.gost-update.*/
+/gost
+/gost.previous
+/config.yaml
+/gost.log
+/tests/__pycache__/
