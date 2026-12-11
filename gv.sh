@@ -20,8 +20,8 @@ download() {
 }
 
 require_termux() {
-    if [[ "${PREFIX:-}" != /data/data/com.termux/files/usr ]] || ! command -v pkg >/dev/null; then
-        echo "请在 Android 的 Termux 中运行此脚本。" >&2
+    if [[ "${PREFIX:-}" != /data/data/com.termux/files/usr ]] || ! command -v apt >/dev/null; then
+        echo "请在使用 apt 包管理器的 Android Termux 中运行此脚本。" >&2
         return 1
     fi
     case "$(uname -m)" in
@@ -31,7 +31,11 @@ require_termux() {
 }
 
 install_dependencies() {
-    pkg install -y curl jq tar coreutils screen
+    # Termux does not support partial upgrades. pkg itself needs a working curl.
+    apt update
+    apt full-upgrade -y
+    apt install -y curl jq tar coreutils screen
+    curl --version >/dev/null
 }
 
 is_running() {

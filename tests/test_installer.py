@@ -35,9 +35,11 @@ class InstallerTests(unittest.TestCase):
         self.profile.mkdir(parents=True)
         self.state = self.root / "screen-running"
         self.calls = self.root / "screen-calls.jsonl"
+        self.package_calls = self.root / "package-calls.jsonl"
         self.env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
                         PREFIX=str(self.prefix), FIXTURES=str(self.fixtures),
-                        SCREEN_STATE=str(self.state), SCREEN_CALLS=str(self.calls))
+                        SCREEN_STATE=str(self.state), SCREEN_CALLS=str(self.calls),
+                        PACKAGE_CALLS=str(self.package_calls))
         self.write_executable(self.install / "gost", OLD)
         self.config = b"# preserve custom config\nservices: []\n"
         (self.install / "config.yaml").write_bytes(self.config)
@@ -51,11 +53,19 @@ class InstallerTests(unittest.TestCase):
         }
         self.save_release()
         self.package(NEW)
-        self.write_executable(self.bin / "pkg", "#!/bin/sh\nexit 0\n")
+        self.write_executable(self.bin / "apt", "#!" + sys.executable + "\n" + r'''
+import json, os, sys
+with open(os.environ["PACKAGE_CALLS"], "a") as f:
+    f.write(json.dumps(sys.argv[1:]) + "\n")
+if sys.argv[1] == os.environ.get("FAIL_PACKAGE_ACTION"):
+    sys.exit(100)
+''')
         self.write_executable(self.bin / "sleep", "#!/bin/sh\nexit 0\n")
         self.write_executable(self.bin / "curl", "#!" + sys.executable + "\n" + r'''
 import os, pathlib, shutil, sys
 args = sys.argv[1:]
+if args == ["--version"]:
+    sys.exit(1 if os.environ.get("CURL_BROKEN") else 0)
 url = next(a for a in args if a.startswith("https://"))
 if os.environ.get("FAIL_DOWNLOAD") and url.endswith(os.environ["FAIL_DOWNLOAD"]):
     sys.exit(22)
@@ -136,6 +146,27 @@ else:
                 self.env["FAIL_DOWNLOAD"] = name
                 self.assert_preserved(self.run_script())
                 self.assertFalse(self.calls.exists())
+
+    def test_full_package_upgrade_precedes_dependency_installation(self):
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        actions = [json.loads(line) for line in self.package_calls.read_text().splitlines()]
+        self.assertEqual(actions, [
+            ["update"], ["full-upgrade", "-y"],
+            ["install", "-y", "curl", "jq", "tar", "coreutils", "screen"],
+        ])
+
+    def test_package_upgrade_failure_stops_installation(self):
+        self.env["FAIL_PACKAGE_ACTION"] = "full-upgrade"
+        self.assert_preserved(self.run_script())
+        actions = [json.loads(line) for line in self.package_calls.read_text().splitlines()]
+        self.assertEqual(actions, [["update"], ["full-upgrade", "-y"]])
+        self.assertFalse(self.calls.exists())
+
+    def test_curl_must_start_before_downloading_release(self):
+        self.env["CURL_BROKEN"] = "1"
+        self.assert_preserved(self.run_script())
+        self.assertFalse(self.calls.exists())
 
     def test_bad_checksum_preserves_running_proxy(self):
         (self.fixtures / "checksums.txt").write_text("0" * 64 + "  " + ASSET + "\n")

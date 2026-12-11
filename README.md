@@ -5,16 +5,19 @@
 ## 环境要求
 
 - Android ARM64（`uname -m` 为 `aarch64` 或 `arm64`）。
-- 安装 [Termux](https://github.com/termux/termux-app/releases)，无需 root。
+- 安装使用 apt 包管理器的 [Termux](https://github.com/termux/termux-app/releases)，无需 root。
 - 手机能访问 GitHub API、官方 Releases 及其下载域名。
 - 客户端与手机处于能够互访的局域网，客户端支持 SOCKS5 或 HTTP 代理。
 
 ## 安装
 
-在 Termux 执行下面整段命令，将脚本保存到固定目录并安装：
+在 Termux 执行下面整段命令，先完整升级 Termux 软件包，再将脚本保存到固定目录并安装：
 
 ```bash
-pkg install -y curl &&
+apt update &&
+apt full-upgrade -y &&
+apt install -y curl &&
+curl --version &&
 mkdir -p "$HOME/google-vpn-proxy" &&
 cd "$HOME/google-vpn-proxy" &&
 curl -fL --retry 2 --proto '=https' --proto-redir '=https' \
@@ -24,6 +27,8 @@ bash gv.sh install
 ```
 
 首次安装时设置两个不同的端口（1024–65535），直接回车则随机选择。安装完成后立即启动代理，并配置 Termux 登录 shell 自动启动。请保留安装目录及其中的 `gv.sh`，自动启动使用该脚本的绝对路径。
+
+Termux 使用滚动更新，不支持只升级部分软件包。安装和升级脚本也会先执行完整的软件包升级；若升级失败，立即停止，不继续下载或替换 GOST。软件包管理器若询问配置文件处理方式，请根据屏幕提示选择并完成升级。
 
 如果已经克隆本仓库，在仓库目录执行 `bash gv.sh install` 即可。运行文件和配置均保存在脚本所在目录，与启动时的工作目录无关。不要使用 `bash <(curl ...)` 安装。
 
@@ -77,6 +82,16 @@ mv "$PREFIX/etc/profile.d/gost.sh" "$PREFIX/etc/profile.d/gost.sh.disabled"
 ```
 
 仅对本项目旧版创建的文件和会话执行以上操作。然后在原安装目录更新 `gv.sh` 并运行 `bash gv.sh install`，即可保留原来的 `config.yaml`；也可以将配置复制到新的安装目录后再安装。新版使用独立的 `gv-gost` 会话，不会终止其他 Detached 会话。
+
+## curl 无法启动时的修复
+
+如果出现 `CANNOT LINK EXECUTABLE "curl"` 或缺少 `SSL_set_quic_tls_early_data_enabled` 等符号，通常是新版 libcurl 与旧版 OpenSSL 等依赖混用。不要仅重装 curl；`pkg` 也依赖 curl，请直接运行：
+
+```bash
+apt update && apt full-upgrade -y && curl --version
+```
+
+确认能正常显示 curl 版本后，重新执行上面的安装命令。如果 apt 自身报错，请先处理完整的 apt 错误，不要删除 Termux 数据或手动删除动态库。[Termux 官方依赖问题说明](https://github.com/termux/termux-packages/wiki/Termux-execution-environment#package-dependencies-are-outdated)
 
 ## 本地检查
 
